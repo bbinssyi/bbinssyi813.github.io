@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>서울 계획 스마트 시간 배분 플래너 (실시간 동기화)</title>
+  <!-- 회원가입/API키 없이 다중 기기 실시간 P2P 동기화를 지원하는 Gun.js -->
+  <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --ink: #172033;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-soft: #f0fdf4;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+    .top-bar {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 2px 0 0;
+    }
+    .sync-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .sync-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    }
+    .room-input {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      width: 155px;
+      background: #fff;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { background: #f8fafc; }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    button.primary:hover { background: #1d4ed8; }
+    button.active-mode {
+      background: var(--purple);
+      color: #fff;
+      border-color: var(--purple);
+    }
+    button.mini {
+      padding: 4px 9px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    button.skip-on {
+      background: #fee2e2;
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
+    .banner {
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .banner.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #bbf7d0; }
+    .banner.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #fde68a; }
+    .banner.danger { background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca; }
+    .banner.match { background: var(--purple-soft); color: var(--purple); border: 1px solid #ddd6fe; }
+
+    .part-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .part-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .part-title { font-size: 16px; font-weight: 800; }
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .transition-box {
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: #fff;
+    }
+    .item.skipped {
+      opacity: 0.55;
+      background: #f8fafc;
+    }
+    .item.selected-match {
+      border-color: var(--purple);
+      box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.18);
+    }
+    .item-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .time-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 8px;
+      border-radius: 8px;
+    }
+    .item-name { font-weight: 700; font-size: 15px; }
+    .item-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 150px;
+      accent-color: var(--accent);
+    }
+    .mins-label {
+      min-width: 58px;
+      text-align: right;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .switch-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+    }
+    .match-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--purple-soft);
+      color: var(--purple);
+      border: 1px solid #ddd6fe;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div class="title-row">
+        <div>
+          <h1>서울 계획 스마트 시간 배분 플래너</h1>
+          <p class="sub">명동(10:10~14:00) · 전환구간(기본 20분) · 성수·광화문(18:40 서울역 복귀 고정)</p>
+        </div>
+        <div class="btn-row">
+          <button id="btnMatchMode" onclick="toggleMatchMode()">🔗 1:1 매칭</button>
+          <button onclick="resetAll()">↺ 초기화</button>
+        </div>
+      </div>
+
+      <div class="sync-box">
+        <span class="sync-dot"></span>
+        <strong>실시간 공동 동기화 방:</strong>
+        <input id="roomCodeInput" class="room-input" type="text" value="seoul-trip-2026" onchange="changeRoom()" />
+        <button class="mini primary" onclick="copyRoomLink()">📋 공유 링크 복사</button>
+        <span id="lastSyncText" class="sub" style="margin:0;">실시간 서버 연결 중...</span>
+      </div>
+
+      <div id="matchBanner" class="banner match" style="display:none;">
+        <span id="matchInstruction">1:1 매칭 모드: 먼저 <strong>기준 항목</strong>을 클릭하세요.</span>
+        <button class="mini" onclick="cancelMatchSelection()">선택 취소</button>
+      </div>
+
+      <div id="activeMatchesBox" style="margin-top:8px;"></div>
+      <div id="statusBanner" class="banner ok"></div>
+    </div>
+
+    <!-- PART 1: 명동 -->
+    <div class="part-card">
+      <div class="part-head">
+        <div class="part-title">PART 1. 명동 파트 (10:10 ~ 14:00 고정)</div>
+        <span id="part1Badge" class="badge">총 230분</span>
+      </div>
+      <div id="part1List"></div>
+    </div>
+
+    <!-- 전환 구간 -->
+    <div class="transition-box">
+      <div>
+        <strong style="font-size:15px;">🚇 명동 → 성수 전환 구간</strong>
+        <div id="transitionTimeText" class="sub" style="margin:2px 0 0;">14:00 ~ 14:20 (기본 20분 · 수정 시 성수 파트 시작 밀림)</div>
+      </div>
+      <div class="btn-row">
+        <button class="mini" onclick="adjustTransition(-5)">-5분</button>
+        <button class="mini" onclick="adjustTransition(-1)">-1분</button>
+        <strong id="transitionMinsLabel" style="min-width:48px; text-align:center; align-self:center;">20분</strong>
+        <button class="mini" onclick="adjustTransition(1)">+1분</button>
+        <button class="mini" onclick="adjustTransition(5)">+5분</button>
+      </div>
+    </div>
+
+    <!-- PART 2: 성수·광화문 -->
+    <div class="part-card">
+      <div class="part-head">
+        <div class="part-title">PART 2. 성수·광화문 파트 (전환 후 ~ 18:40 서울역 복귀 고정)</div>
+        <span id="part2Badge" class="badge">목표 18:40 도착</span>
+      </div>
+      <div id="part2List"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const INITIAL_ITEMS = [
+      // 명동 파트: 10:10 ~ 14:00 (230분)
+      { id: "m1", part: 1, name: "1. 명동 미미라인", meta: "서울역→명동역 7번 출구 11m (10:10 입장, 최소 40분)", mins: 50, min: 15, max: 120, buffer: true, skipped: false, optional: false },
+      { id: "m2", part: 1, name: "2. 명동 용가훠궈", meta: "도보 7분 · 웨이팅 앱 활용 (11:00 식사)", mins: 90, min: 30, max: 150, buffer: true, skipped: false, optional: false },
+      { id: "m3", part: 1, name: "3. 명동 올리브영 타운", meta: "도보 4분 · 대충 1시간 구경 → 14:00 마무리", mins: 90, min: 20, max: 150, buffer: true, skipped: false, optional: false },
+
+      // 성수·광화문 파트: 전환 종료 후 ~ 18:40 (기본 260분)
+      { id: "s1", part: 2, name: "4. 명동 → 성수 이동 및 팝콘 D 스퀘어", meta: "지하철 이동 포함 · 가차샵 구경(약 20~30분)", mins: 45, min: 15, max: 120, buffer: true, skipped: false, optional: false },
+      { id: "s2", part: 2, name: "5. 성수 etf 카페", meta: "도보 13분 · 1시간 정도 휴식", mins: 60, min: 20, max: 140, buffer: true, skipped: false, optional: false },
+      { id: "s3", part: 2, name: "6. 성수 뉴뉴", meta: "도보 3분 · 쇼핑/구경", mins: 35, min: 10, max: 100, buffer: true, skipped: false, optional: false },
+      { id: "s4", part: 2, name: "7. 성수 골목 자유시간", meta: "시간 없으면 생략 가능", mins: 30, min: 0, max: 90, buffer: true, skipped: false, optional: true },
+      { id: "s5", part: 2, name: "8. 광화문 교보문고 이동 및 구경", meta: "지하철 24분 포함 · 시간 없으면 생략 가능", mins: 55, min: 0, max: 120, buffer: true, skipped: false, optional: true },
+      { id: "s6", part: 2, name: "9. 서울역 복귀 (18:40 마감)", meta: "광화문→서울역 지하철 15분 + 역 도착", mins: 15, min: 10, max: 40, buffer: false, skipped: false, optional: false }
+    ];
+
+    // 기기별 고유 ID (본인 변경 이벤트 중복 수신 방지)
+    const CLIENT_ID = "dev_" + Math.random().toString(36).slice(2, 10);
+
+    // 공개 Gun.js 릴레이 서버 연결 (다중 기기 간 실시간 동기화)
+    const gun = Gun([
+      "https://gun-manhattan.herokuapp.com/gun",
+      "https://peer.wallie.io/gun"
+    ]);
+
+    let state = {
+      transitionMins: 20,
+      items: JSON.parse(JSON.stringify(INITIAL_ITEMS)),
+      matches: []
+    };
+
+    let matchMode = false;
+    let pendingSourceId = null;
+    let roomId = "seoul-trip-2026";
+    let roomNode = null;
+    let lastAppliedTs = 0;
+    let syncDebounceTimer = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function fmtTime(totalMinutes) {
+      const m = ((totalMinutes % 1440) + 1440) % 1440;
+      const hh = String(Math.floor(m / 60)).padStart(2, "0");
+      const mm = String(m % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function getStorageKey() {
+      return `seoul_planner_v2_${roomId}`;
+    }
+
+    function pushRemoteState(reason) {
+      const ts = Date.now();
+      lastAppliedTs = ts;
+      const payloadStr = JSON.stringify(state);
+      try {
+        localStorage.setItem(getStorageKey(), JSON.stringify({ state, ts, reason }));
+      } catch (e) {}
+
+      if (roomNode) {
+        roomNode.put({
+          payload: payloadStr,
+          ts: ts,
+          sender: CLIENT_ID,
+          reason: reason
+        });
+      }
+      document.getElementById("lastSyncText").textContent = `동기화 완료 (${reason})`;
+    }
+
+    function saveAndBroadcast(reason = "시간표 수정", immediate = false) {
+      if (immediate) {
+        clearTimeout(syncDebounceTimer);
+        pushRemoteState(reason);
+        return;
+      }
+      // 슬라이더 드래그 시 과도한 패킷 전송 방지를 위해 120ms 디바운스
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => pushRemoteState(reason), 120);
+    }
+
+    function connectRoom() {
+      // 1) 로컬 캐시 우선 로드
+      const raw = localStorage.getItem(getStorageKey());
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed.state) {
+            state = parsed.state;
+            lastAppliedTs = parsed.ts || 0;
+          }
+        } catch (e) {}
+      }
+
+      // 2) 원격 실시간 방 구독
+      if (roomNode) {
+        roomNode.off();
+      }
+      roomNode = gun.get("seoul_trip_planner_live_v1").get(roomId);
+      document.getElementById("lastSyncText").textContent = `'${roomId}' 실시간 연결됨`;
+
+      roomNode.on((data) => {
+        if (!data || !data.payload || !data.ts) return;
+        if (data.sender === CLIENT_ID) return;
+        if (data.ts <= lastAppliedTs) return;
+
+        try {
+          const remoteState = JSON.parse(data.payload);
+          if (remoteState && Array.isArray(remoteState.items)) {
+            lastAppliedTs = data.ts;
+            state = remoteState;
+            localStorage.setItem(getStorageKey(), JSON.stringify({
+              state,
+              ts: data.ts,
+              reason: data.reason || "친구 수정"
+            }));
+            render();
+            const label = data.reason || "친구 시간표 수정";
+            document.getElementById("lastSyncText").textContent = `실시간 반영됨 (${label})`;
+            showToast(`🔄 친구 변경사항 반영: ${label}`);
+          }
+        } catch (e) {}
+      });
+    }
+
+    function changeRoom() {
+      const val = document.getElementById("roomCodeInput").value.trim();
+      roomId = val || "seoul-trip-2026";
+      document.getElementById("roomCodeInput").value = roomId;
+      lastAppliedTs = 0;
+      connectRoom();
+      render();
+      showToast(`'${roomId}' 방으로 이동했어요.`);
+    }
+
+    function copyRoomLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", roomId);
+      const text = `서울 계획 실시간 시간표 같이 맞추자!\n방 코드: ${roomId}\n링크: ${url.toString()}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("공유 링크와 방 코드가 복사됐어요!");
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast("공유 링크와 방 코드가 복사됐어요!");
+    }
+
+    function toggleMatchMode() {
+      matchMode = !matchMode;
+      pendingSourceId = null;
+      document.getElementById("btnMatchMode").classList.toggle("active-mode", matchMode);
+      document.getElementById("matchBanner").style.display = matchMode ? "flex" : "none";
+      document.getElementById("matchInstruction").innerHTML =
+        '1:1 매칭 모드: 먼저 <strong>기준 항목</strong>을 클릭하세요.';
+      render();
+    }
+
+    function cancelMatchSelection() {
+      pendingSourceId = null;
+      matchMode = false;
+      document.getElementById("btnMatchMode").classList.remove("active-mode");
+      document.getElementById("matchBanner").style.display = "none";
+      render();
+    }
+
+    function handleItemClickForMatch(id) {
+      if (!matchMode) return false;
+      if (!pendingSourceId) {
+        pendingSourceId = id;
+        const src = state.items.find(x => x.id === id);
+        document.getElementById("matchInstruction").innerHTML =
+          `기준 <strong>${src.name}</strong> 선택됨 → 이제 반대로 줄일/늘릴 <strong>연동 항목</strong>을 클릭하세요.`;
+        render();
+        return true;
+      }
+      if (pendingSourceId === id) {
+        pendingSourceId = null;
+        render();
+        return true;
+      }
+      state.matches = state.matches.filter(m => !(m.sourceId === pendingSourceId && m.targetId === id));
+      state.matches.push({ sourceId: pendingSourceId, targetId: id });
+      pendingSourceId = null;
+      matchMode = false;
+      document.getElementById("btnMatchMode").classList.remove("active-mode");
+      document.getElementById("matchBanner").style.display = "none";
+      saveAndBroadcast("1:1 매칭 추가", true);
+      render();
+      showToast("1:1 매칭이 연결됐어요!");
+      return true;
+    }
+
+    function removeMatch(idx) {
+      state.matches.splice(idx, 1);
+      saveAndBroadcast("1:1 매칭 해제", true);
+      render();
+    }
+
+    function applyDeltaWithZeroSum(changedItem, delta) {
+      if (delta === 0) return;
+      const oldMins = changedItem.mins;
+      const nextMins = Math.max(changedItem.min, Math.min(changedItem.max, oldMins + delta));
+      const actualDelta = nextMins - oldMins;
+      if (actualDelta === 0) return;
+      changedItem.mins = nextMins;
+
+      // 1) 1:1 매칭 우선 적용
+      const pair = state.matches.find(m => m.sourceId === changedItem.id);
+      if (pair) {
+        const target = state.items.find(x => x.id === pair.targetId && !x.skipped);
+        if (target) {
+          target.mins = Math.max(target.min, Math.min(target.max, target.mins - actualDelta));
+          return;
+        }
+      }
+
+      // 2) 같은 파트 Buffer 대상에서 자동 차감/보충
+      const candidates = state.items.filter(
+        x => x.part === changedItem.part && x.id !== changedItem.id && x.buffer && !x.skipped
+      );
+      let remaining = -actualDelta;
+
+      for (const c of candidates) {
+        if (remaining === 0) break;
+        if (remaining < 0) {
+          const reducible = c.mins - c.min;
+          const take = Math.min(reducible, -remaining);
+          c.mins -= take;
+          remaining += take;
+        } else {
+          const addable = c.max - c.mins;
+          const give = Math.min(addable, remaining);
+          c.mins += give;
+          remaining -= give;
+        }
+      }
+    }
+
+    function onSliderChange(id, newVal) {
+      const item = state.items.find(x => x.id === id);
+      if (!item) return;
+      applyDeltaWithZeroSum(item, Number(newVal) - item.mins);
+      saveAndBroadcast(`${item.name.slice(0, 12)} 조절`, false);
+      render();
+    }
+
+    function stepMins(id, delta) {
+      const item = state.items.find(x => x.id === id);
+      if (!item) return;
+      applyDeltaWithZeroSum(item, delta);
+      saveAndBroadcast(`${item.name.slice(0, 12)} ${delta > 0 ? "+" + delta : delta}분`, true);
+      render();
+    }
+
+    function toggleBuffer(id, checked) {
+      const item = state.items.find(x => x.id === id);
+      if (!item) return;
+      item.buffer = checked;
+      saveAndBroadcast("Buffer 대상 변경", true);
+      render();
+    }
+
+    function toggleSkip(id) {
+      const item = state.items.find(x => x.id === id);
+      if (!item) return;
+      const prevMins = item.skipped ? 0 : item.mins;
+      item.skipped = !item.skipped;
+      if (item.skipped) {
+        const candidates = state.items.filter(x => x.part === item.part && x.id !== item.id && x.buffer && !x.skipped);
+        let pool = prevMins;
+        for (const c of candidates) {
+          const add = Math.min(c.max - c.mins, pool);
+          c.mins += add;
+          pool -= add;
+        }
+      }
+      saveAndBroadcast(`${item.name.slice(0, 12)} ${item.skipped ? "생략" : "포함"}`, true);
+      render();
+    }
+
+    function adjustTransition(delta) {
+      const next = Math.max(5, Math.min(90, state.transitionMins + delta));
+      const diff = next - state.transitionMins;
+      if (diff === 0) return;
+      state.transitionMins = next;
+
+      const part2Buffers = state.items.filter(x => x.part === 2 && x.buffer && !x.skipped);
+      let rem = -diff;
+      for (const c of part2Buffers) {
+        if (rem === 0) break;
+        if (rem < 0) {
+          const take = Math.min(c.mins - c.min, -rem);
+          c.mins -= take;
+          rem += take;
+        } else {
+          const give = Math.min(c.max - c.mins, rem);
+          c.mins += give;
+          rem -= give;
+        }
+      }
+      saveAndBroadcast(`전환 구간 ${next}분`, true);
+      render();
+    }
+
+    function resetAll() {
+      state = {
+        transitionMins: 20,
+        items: JSON.parse(JSON.stringify(INITIAL_ITEMS)),
+        matches: []
+      };
+      pendingSourceId = null;
+      saveAndBroadcast("초기화", true);
+      render();
+      showToast("처음 계획으로 초기화했어요.");
+    }
+
+    function render() {
+      const part1Start = 10 * 60 + 10; // 10:10
+      const part1TargetEnd = 14 * 60;   // 14:00
+      const transitionStart = part1TargetEnd;
+      const transitionEnd = transitionStart + state.transitionMins;
+      const part2Start = transitionEnd;
+      const part2TargetEnd = 18 * 60 + 40; // 18:40
+
+      document.getElementById("transitionMinsLabel").textContent = `${state.transitionMins}분`;
+      document.getElementById("transitionTimeText").textContent =
+        `${fmtTime(transitionStart)} ~ ${fmtTime(transitionEnd)} (수정 시 성수 파트 시작 시각이 밀림)`;
+
+      const activeBox = document.getElementById("activeMatchesBox");
+      if (state.matches.length === 0) {
+        activeBox.innerHTML = "";
+      } else {
+        activeBox.innerHTML = state.matches.map((m, idx) => {
+          const s = state.items.find(x => x.id === m.sourceId);
+          const t = state.items.find(x => x.id === m.targetId);
+          return `<span class="match-chip">🔗 ${s?.name || m.sourceId} ↔ ${t?.name || m.targetId} <button class="mini" style="padding:1px 6px;" onclick="removeMatch(${idx})">✕</button></span>`;
+        }).join(" ");
+      }
+
+      let cur1 = part1Start;
+      let total1 = 0;
+      const p1El = document.getElementById("part1List");
+      p1El.innerHTML = "";
+      for (const item of state.items.filter(x => x.part === 1)) {
+        const dur = item.skipped ? 0 : item.mins;
+        total1 += dur;
+        const st = fmtTime(cur1);
+        const en = fmtTime(cur1 + dur);
+        cur1 += dur;
+        p1El.innerHTML += renderItemHtml(item, `${st} ~ ${en}`);
+      }
+      const diff1 = cur1 - part1TargetEnd;
+      document.getElementById("part1Badge").textContent =
+        `총 ${total1}분 · 종료 ${fmtTime(cur1)} (목표 14:00)`;
+
+      let cur2 = part2Start;
+      let total2 = 0;
+      const p2El = document.getElementById("part2List");
+      p2El.innerHTML = "";
+      for (const item of state.items.filter(x => x.part === 2)) {
+        const dur = item.skipped ? 0 : item.mins;
+        total2 += dur;
+        const st = fmtTime(cur2);
+        const en = fmtTime(cur2 + dur);
+        cur2 += dur;
+        p2El.innerHTML += renderItemHtml(item, `${st} ~ ${en}`);
+      }
+      const diff2 = cur2 - part2TargetEnd;
+      document.getElementById("part2Badge").textContent =
+        `총 ${total2}분 · 도착 ${fmtTime(cur2)} (목표 18:40)`;
+
+      const banner = document.getElementById("statusBanner");
+      if (diff1 === 0 && diff2 === 0) {
+        banner.className = "banner ok";
+        banner.innerHTML = `<span>✅ <strong>14:00 명동 종료</strong> 및 <strong>18:40 서울역 복귀</strong> 목표 딱 맞음!</span>`;
+      } else if (diff2 > 0) {
+        banner.className = "banner danger";
+        banner.innerHTML = `<span>⚠️ 18:40 목표보다 <strong>${diff2}분 늦게</strong> 도착(${fmtTime(cur2)}). Buffer 항목을 줄이거나 생략 항목을 켜보세요.</span>`;
+      } else {
+        banner.className = "banner warn";
+        banner.innerHTML = `<span>⏱️ 명동 ${diff1 >= 0 ? "+" + diff1 : diff1}분 · 서울역 도착 <strong>${fmtTime(cur2)}</strong> (${Math.abs(diff2)}분 여유)</span>`;
+      }
+    }
+
+    function renderItemHtml(item, timeRangeText) {
+      const isSel = pendingSourceId === item.id;
+      return `
+        <div class="item ${item.skipped ? "skipped" : ""} ${isSel ? "selected-match" : ""}"
+             onclick="${matchMode ? `handleItemClickForMatch('${item.id}')` : ""}">
+          <div class="item-top">
+            <div>
+              <span class="time-pill">${timeRangeText}</span>
+              <span class="item-name">${item.name}</span>
+              <div class="item-meta">${item.meta}</div>
+            </div>
+            <div class="btn-row" onclick="event.stopPropagation()">
+              <label class="switch-label">
+                <input type="checkbox" ${item.buffer ? "checked" : ""} onchange="toggleBuffer('${item.id}', this.checked)" />
+                Buffer 대상
+              </label>
+              <button class="mini ${item.skipped ? "skip-on" : ""}" onclick="toggleSkip('${item.id}')">
+                ${item.skipped ? "생략됨 (복구)" : "생략"}
+              </button>
+            </div>
+          </div>
+          <div class="controls" onclick="event.stopPropagation()">
+            <button class="mini" onclick="stepMins('${item.id}', -5)" ${item.skipped ? "disabled" : ""}>-5m</button>
+            <input type="range" min="${item.min}" max="${item.max}" step="5" value="${item.mins}"
+                   ${item.skipped ? "disabled" : ""} oninput="onSliderChange('${item.id}', this.value)" />
+            <button class="mini" onclick="stepMins('${item.id}', 5)" ${item.skipped ? "disabled" : ""}>+5m</button>
+            <span class="mins-label">${item.skipped ? "0분" : item.mins + "분"}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("room")) {
+      roomId = urlParams.get("room");
+      document.getElementById("roomCodeInput").value = roomId;
+    }
+
+    connectRoom();
+    render();
+  </script>
+</body>
+</html>
